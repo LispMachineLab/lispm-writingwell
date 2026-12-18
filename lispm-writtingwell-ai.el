@@ -113,6 +113,12 @@ is `analysis' or `synonyms', PAYLOAD is a plist, and CALLBACK is
        (fboundp 'writingwell-native-synonyms)
        t))
 
+(defun lispm-writtingwell-core-loading-p ()
+  "Return non-nil while `writingwell-core' is actively downloading."
+  (and (processp lispm-writtingwell-core--download-process)
+       (process-live-p lispm-writtingwell-core--download-process)
+       t))
+
 (defun lispm-writtingwell-core--try-load-existing ()
   "Attempt to load `writingwell-native' from disk if already present.
 Returns non-nil when loaded."
@@ -244,7 +250,7 @@ Invokes CALLBACK with (:ok nil) or (:error MESSAGE)."
    (lambda ()
      (condition-case err
          (let ((raw (pcase kind
-                      ('analysis
+                      ((or 'analysis 'document-analysis)
                        (writingwell-native-analyze (or (plist-get payload :text) "")))
                       ('synonyms
                        (writingwell-native-synonyms
@@ -287,6 +293,30 @@ with an error message string.  Returns a cancellable handle."
                    (funcall callback :error (error-message-string err))))
               (funcall callback :error (format "%s" data))))))
     (lispm-writtingwell-ai--dispatch 'analysis payload wrapped)))
+
+(defun lispm-writtingwell-ai-analyze-document (text format callback)
+  "Asynchronously analyze full document TEXT in FORMAT and invoke CALLBACK.
+CALLBACK is called as (CALLBACK STATUS RESULT) where STATUS is `:ok'
+with a `lispm-writtingwell-doc-report' (with located logic gaps), or
+`:error' with an error message string.  Returns a cancellable handle."
+  (let* ((source (or text ""))
+         (payload (list :text source :format format))
+         (wrapped
+          (lambda (status data)
+            (if (eq status :ok)
+                (condition-case err
+                    (let* ((report (lispm-writtingwell-parse-document-report data))
+                           (located-gaps
+                            (lispm-writtingwell-locate-logic-gaps
+                             source
+                             (lispm-writtingwell-doc-report-logic-gaps report))))
+                      (setf (lispm-writtingwell-doc-report-logic-gaps report)
+                            located-gaps)
+                      (funcall callback :ok report))
+                  (lispm-writtingwell-error
+                   (funcall callback :error (error-message-string err))))
+              (funcall callback :error (format "%s" data))))))
+    (lispm-writtingwell-ai--dispatch 'document-analysis payload wrapped)))
 
 (defun lispm-writtingwell-ai-fetch-synonyms (word context callback)
   "Asynchronously fetch synonyms for WORD given CONTEXT and invoke CALLBACK.

@@ -231,5 +231,83 @@
     (should (seq-some #'lispm-writtingwell-syntax-issue-p issues))
     (should (> (length syns) 0))))
 
+(ert-deftest lispm-writtingwell-parse-document-report-and-logic-gaps ()
+  (let* ((raw "(analysis (word :span \"systm\" :start 4 :end 9 :fix (\"system\") :gloss \"typo\") (logic-gap :sentence \"p1_s2\" :kind contradiction :reason \"Contradicts previous claim.\") (lexical :words 14 :unique 12) (syntax-stats :sentences 2 :fk-grade 8.4) (discourse :paragraphs 1 :cohesion 0.5) (score :overall 76.0 :lexical 79.0 :grammar 100.0 :syntax 85.0 :logic 70.0 :cefr \"B1\"))")
+         (text "The systm is fast. However, the system is slow.")
+         (report (lispm-writtingwell-parse-document-report raw))
+         (located (lispm-writtingwell-locate-logic-gaps
+                   text (lispm-writtingwell-doc-report-logic-gaps report)))
+         (score (lispm-writtingwell-doc-report-score report)))
+    (should (= 1 (length (lispm-writtingwell-doc-report-issues report))))
+    (should (= 1 (length located)))
+    (should (eq 'contradiction (lispm-writtingwell-logic-gap-kind (car located))))
+    (should (equal "Contradiction"
+                   (lispm-writtingwell-logic-gap-label
+                    (lispm-writtingwell-logic-gap-kind (car located)))))
+    (should (integerp (lispm-writtingwell-logic-gap-start (car located))))
+    (should (equal "However, the system is slow."
+                   (substring text
+                              (1- (lispm-writtingwell-logic-gap-start (car located)))
+                              (1- (lispm-writtingwell-logic-gap-end (car located))))))
+    (should (lispm-writtingwell-score-p score))
+    (should (equal "B1" (lispm-writtingwell-score-cefr score)))))
+
+(ert-deftest lispm-writtingwell-cefr-info-and-radar-svg ()
+  (let* ((info (lispm-writtingwell-cefr-info "B1"))
+         (score (lispm-writtingwell-score-create
+                 :overall 82.0 :lexical 79.0 :grammar 100.0
+                 :syntax 85.0 :logic 76.0 :human 68.0 :cefr "B2"))
+         (svg (lispm-writtingwell-ui-radar-svg score)))
+    (should (equal "Intermediate" (plist-get info :title)))
+    (should (string-match-p "IELTS" (plist-get info :desc)))
+    (should (string-prefix-p "<svg " svg))
+    (dolist (axis '("Vocabulary 79" "Grammar 100" "Style 85" "Flow 76" "Human 68"))
+      (should (string-match-p (regexp-quote axis) svg)))))
+
+(ert-deftest lispm-writtingwell-review-tab-cefr-and-ignore-all ()
+  (let* ((tmp-ignore (make-temp-file "ww-ignore-test-" nil ".eld"))
+         (lispm-writtingwell-ignored-words-file tmp-ignore)
+         (lispm-writtingwell-prefer-pandoc nil)
+         (lispm-writtingwell-request-function
+          (lambda (kind payload callback)
+            (pcase kind
+              ('analysis
+               (if (string-match-p "LispM" (or (plist-get payload :text) ""))
+                   (funcall callback :ok
+                            "(analysis (word :span \"LispM\" :fix (\"Lisp\") :gloss \"Unknown word\"))")
+                 (funcall callback :ok "(ok)")))
+              ('document-analysis
+               (funcall callback :ok
+                        "(analysis (word :span \"LispM\" :fix (\"Lisp\") :gloss \"Unknown word\") (logic-gap :sentence \"p1_s2\" :kind topic-jump :reason \"Sudden topic shift.\") (lexical :words 12) (syntax-stats :sentences 2 :fk-grade 7.2) (score :overall 74.0 :lexical 80.0 :grammar 90.0 :syntax 75.0 :logic 60.0 :cefr \"B1\"))")))
+            nil))
+         (session (lispm-writtingwell)))
+    (unwind-protect
+        (let ((ed (lispm-writtingwell-session-editor-buffer session))
+              (rev (lispm-writtingwell-session-review-buffer session)))
+          (with-current-buffer ed
+            (erase-buffer)
+            (insert "LispM runs fast. Bicycles are blue.")
+            (lispm-writtingwell-analyze-all)
+            ;; Toggle Review tab and expand CEFR explanation card.
+            (lispm-writtingwell-toggle-review)
+            (should (eq 'review (lispm-writtingwell-session-right-tab session)))
+            (setf (lispm-writtingwell-session-cefr-expanded-p session) t)
+            (lispm-writtingwell--refresh-review session)
+            (with-current-buffer rev
+              (should (string-match-p "Document Review · 74" (buffer-string)))
+              (should (string-match-p "CEFR B1 · Intermediate" (buffer-string)))
+              (should (member "Topic Jump" (lispm-writtingwell-test--button-labels)))
+              (should (string-match-p "Sudden topic shift." (buffer-string))))
+            ;; Ignore All removes the spelling overlay and persists to disk.
+            (should (= 1 (length (lispm-writtingwell-ui-all-issues ed))))
+            (lispm-writtingwell--ignore-word-in-session session "LispM")
+            (should (= 0 (length (lispm-writtingwell-ui-all-issues ed))))
+            (should (member "lispm" (lispm-writtingwell--load-ignored-words)))))
+      (with-current-buffer (lispm-writtingwell-session-editor-buffer session)
+        (lispm-writtingwell-quit))
+      (when (buffer-live-p (lispm-writtingwell-session-editor-buffer session))
+        (kill-buffer (lispm-writtingwell-session-editor-buffer session)))
+      (ignore-errors (delete-file tmp-ignore)))))
+
 (provide 'lispm-writtingwell-test)
 ;;; lispm-writtingwell-test.el ends here

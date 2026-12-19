@@ -1,9 +1,9 @@
-;;; lispm-writtingwell-model.el --- Pure domain model for WritingWell -*- lexical-binding: t; -*-
+;;; lispm-writingwell-model.el --- Pure domain model for WritingWell -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026  Ryan.K
 
 ;; Author: Ryan.K
-;; URL: https://github.com/LispMachineLab/lispm-writtingwell
+;; URL: https://github.com/LispMachineLab/lispm-writingwell
 ;; Version: 0.1.0
 ;; Package-Requires: ((emacs "30.1"))
 ;; Keywords: wp, outlines, tex
@@ -14,7 +14,7 @@
 ;;; Commentary:
 
 ;; Pure domain types, format detection, sentence segmentation, and
-;; deterministic S-expression parsing for `lispm-writtingwell'.
+;; deterministic S-expression parsing for `lispm-writingwell'.
 ;; All functions in this module are pure value transformations with no
 ;; buffer, window, or process side effects.
 
@@ -24,17 +24,17 @@
 (require 'seq)
 (require 'subr-x)
 
-(define-error 'lispm-writtingwell-error "WritingWell error")
-(define-error 'lispm-writtingwell-parse-error
-  "Invalid WritingWell S-expression" 'lispm-writtingwell-error)
-(define-error 'lispm-writtingwell-schema-error
-  "Unexpected WritingWell S-expression schema" 'lispm-writtingwell-error)
+(define-error 'lispm-writingwell-error "WritingWell error")
+(define-error 'lispm-writingwell-parse-error
+  "Invalid WritingWell S-expression" 'lispm-writingwell-error)
+(define-error 'lispm-writingwell-schema-error
+  "Unexpected WritingWell S-expression schema" 'lispm-writingwell-error)
 
-(defconst lispm-writtingwell-formats '(org markdown latex)
+(defconst lispm-writingwell-formats '(org markdown latex)
   "Supported markup formats for WritingWell.")
 
-(cl-defstruct (lispm-writtingwell-issue
-               (:constructor lispm-writtingwell-issue-create))
+(cl-defstruct (lispm-writingwell-issue
+               (:constructor lispm-writingwell-issue-create))
   "A lexical or syntactic issue found in a sentence.
 KIND is `word' (lexical error, marked red) or `syntax' (grammar error,
 marked yellow).  SPAN is the matched substring.  FIXES is a list of
@@ -47,14 +47,14 @@ START and END are 1-based buffer offsets when located."
   (start nil)
   (end nil))
 
-(cl-defstruct (lispm-writtingwell-synonym
-               (:constructor lispm-writtingwell-synonym-create))
+(cl-defstruct (lispm-writingwell-synonym
+               (:constructor lispm-writingwell-synonym-create))
   "A synonym entry for an inspected word."
   (word "" :type string)
   (gloss "" :type string))
 
-(cl-defstruct (lispm-writtingwell-sentence
-               (:constructor lispm-writtingwell-sentence-create))
+(cl-defstruct (lispm-writingwell-sentence
+               (:constructor lispm-writingwell-sentence-create))
   "A segmented sentence with 1-based buffer offsets START and END."
   (start 1 :type integer)
   (end 1 :type integer)
@@ -62,8 +62,8 @@ START and END are 1-based buffer offsets when located."
   (hash "" :type string)
   (complete-p nil :type boolean))
 
-(cl-defstruct (lispm-writtingwell-logic-gap
-               (:constructor lispm-writtingwell-logic-gap-create))
+(cl-defstruct (lispm-writingwell-logic-gap
+               (:constructor lispm-writingwell-logic-gap-create))
   "A paragraph-level discourse flow or coherence gap.
 SENTENCE-ID is the backend sentence identifier (for example \"p1_s2\").
 KIND is a gap symbol (`contradiction', `topic-jump', `repetition',
@@ -76,8 +76,8 @@ buffer offsets when located."
   (start nil)
   (end nil))
 
-(cl-defstruct (lispm-writtingwell-score
-               (:constructor lispm-writtingwell-score-create))
+(cl-defstruct (lispm-writingwell-score
+               (:constructor lispm-writingwell-score-create))
   "Multi-dimensional writing score and CEFR proficiency estimate."
   (overall 0.0 :type number)
   (lexical 0.0 :type number)
@@ -87,8 +87,8 @@ buffer offsets when located."
   (human nil)
   (cefr "A1" :type string))
 
-(cl-defstruct (lispm-writtingwell-doc-report
-               (:constructor lispm-writtingwell-doc-report-create))
+(cl-defstruct (lispm-writingwell-doc-report
+               (:constructor lispm-writingwell-doc-report-create))
   "Full document analysis report parsed from `writingwell-core'."
   (issues nil :type list)
   (logic-gaps nil :type list)
@@ -97,8 +97,8 @@ buffer offsets when located."
   (syntax-stats nil :type list)
   (discourse nil :type list))
 
-(cl-defstruct (lispm-writtingwell-selection
-               (:constructor lispm-writtingwell-selection-create))
+(cl-defstruct (lispm-writingwell-selection
+               (:constructor lispm-writingwell-selection-create))
   "The currently inspected item shown in the bottom-left inspector pane.
 KIND is `none', `issue', `logic-gap', or `word'."
   (kind 'none :type symbol)
@@ -113,26 +113,26 @@ KIND is `none', `issue', `logic-gap', or `word'."
 
 ;;; Semantic predicates
 
-(defun lispm-writtingwell-valid-format-p (format)
+(defun lispm-writingwell-valid-format-p (format)
   "Return non-nil if FORMAT is a supported markup format symbol."
   (and (symbolp format)
-       (memq format lispm-writtingwell-formats)
+       (memq format lispm-writingwell-formats)
        t))
 
-(defun lispm-writtingwell-word-issue-p (issue)
+(defun lispm-writingwell-word-issue-p (issue)
   "Return non-nil if ISSUE is a lexical word error."
-  (and (lispm-writtingwell-issue-p issue)
-       (eq (lispm-writtingwell-issue-kind issue) 'word)))
+  (and (lispm-writingwell-issue-p issue)
+       (eq (lispm-writingwell-issue-kind issue) 'word)))
 
-(defun lispm-writtingwell-syntax-issue-p (issue)
+(defun lispm-writingwell-syntax-issue-p (issue)
   "Return non-nil if ISSUE is a syntax or grammar error."
-  (and (lispm-writtingwell-issue-p issue)
-       (eq (lispm-writtingwell-issue-kind issue) 'syntax)))
+  (and (lispm-writingwell-issue-p issue)
+       (eq (lispm-writingwell-issue-kind issue) 'syntax)))
 
-(defconst lispm-writtingwell-cefr-levels '("A1" "A2" "B1" "B2" "C1" "C2")
+(defconst lispm-writingwell-cefr-levels '("A1" "A2" "B1" "B2" "C1" "C2")
   "Ordered CEFR proficiency levels from beginner to proficient.")
 
-(defun lispm-writtingwell-cefr-info (cefr)
+(defun lispm-writingwell-cefr-info (cefr)
   "Return a plist (:code :title :desc) explaining CEFR level string."
   (pcase (upcase (or cefr "A1"))
     ("A1" '(:code "A1" :title "Beginner" :desc "Basic everyday phrases"))
@@ -147,7 +147,7 @@ KIND is `none', `issue', `logic-gap', or `word'."
                   :desc "Publication-grade precision (~IELTS 8.5+)"))
     (code (list :code code :title "CEFR" :desc "Estimated English proficiency"))))
 
-(defun lispm-writtingwell-logic-gap-label (kind)
+(defun lispm-writingwell-logic-gap-label (kind)
   "Return a writer-friendly label string for logic-gap KIND symbol."
   (pcase kind
     ('contradiction "Contradiction")
@@ -158,21 +158,21 @@ KIND is `none', `issue', `logic-gap', or `word'."
     ('weak-evidence "Weak Evidence")
     (_ "Flow Issue")))
 
-(defun lispm-writtingwell-filter-ignored (issues ignored-words)
+(defun lispm-writingwell-filter-ignored (issues ignored-words)
   "Return a fresh list of ISSUES excluding word errors in IGNORED-WORDS.
 IGNORED-WORDS is a list of lowercased word strings."
   (if (null ignored-words)
       (copy-sequence issues)
     (seq-filter
      (lambda (issue)
-       (not (and (lispm-writtingwell-word-issue-p issue)
-                 (member (downcase (lispm-writtingwell-issue-span issue))
+       (not (and (lispm-writingwell-word-issue-p issue)
+                 (member (downcase (lispm-writingwell-issue-span issue))
                          ignored-words))))
      issues)))
 
 ;;; Format auto-detection
 
-(defun lispm-writtingwell--format-from-filename (filename)
+(defun lispm-writingwell--format-from-filename (filename)
   "Return a format symbol inferred from FILENAME extension, or nil."
   (when (and (stringp filename) (not (string-empty-p filename)))
     (let ((ext (downcase (or (file-name-extension filename) ""))))
@@ -182,7 +182,7 @@ IGNORED-WORDS is a list of lowercased word strings."
         ((or "tex" "latex" "ltx") 'latex)
         (_ nil)))))
 
-(defun lispm-writtingwell--count-matches (regexp text)
+(defun lispm-writingwell--count-matches (regexp text)
   "Count non-overlapping matches of REGEXP in TEXT."
   (let ((pos 0)
         (count 0))
@@ -192,16 +192,16 @@ IGNORED-WORDS is a list of lowercased word strings."
         (setq pos (max (1+ pos) (match-end 0)))))
     count))
 
-(defun lispm-writtingwell--score-patterns (patterns text)
+(defun lispm-writingwell--score-patterns (patterns text)
   "Return weighted score of PATTERNS matched against TEXT.
 Each element of PATTERNS is a cons cell (REGEXP . WEIGHT)."
   (cl-reduce (lambda (acc entry)
                (+ acc (* (cdr entry)
-                         (lispm-writtingwell--count-matches (car entry) text))))
+                         (lispm-writingwell--count-matches (car entry) text))))
              patterns
              :initial-value 0))
 
-(defconst lispm-writtingwell--latex-patterns
+(defconst lispm-writingwell--latex-patterns
   '(("\\\\documentclass\\b" . 6)
     ("\\\\usepackage\\b" . 4)
     ("\\\\begin{[a-zA-Z*]+}" . 4)
@@ -210,7 +210,7 @@ Each element of PATTERNS is a cons cell (REGEXP . WEIGHT)."
     ("\\\\\\(textbf\\|emph\\|textit\\|cite\\|ref\\|frac\\){" . 2))
   "Weighted patterns identifying LaTeX syntax.")
 
-(defconst lispm-writtingwell--org-patterns
+(defconst lispm-writingwell--org-patterns
   '(("^#\\+[A-Za-z_]+:" . 5)
     ("^\\*+\\s-+[^*\n]" . 3)
     ("\\[\\[[^]\n]+\\]\\(\\[[^]\n]+\\]\\)?\\]" . 3)
@@ -218,7 +218,7 @@ Each element of PATTERNS is a cons cell (REGEXP . WEIGHT)."
     ("^#\\+\\(begin\\|end\\)_" . 5))
   "Weighted patterns identifying Org syntax.")
 
-(defconst lispm-writtingwell--markdown-patterns
+(defconst lispm-writingwell--markdown-patterns
   '(("^#\\{1,6\\}\\s-+[^#\n]" . 3)
     ("^```" . 4)
     ("\\[[^]\n]+\\]([^)\n]+)" . 3)
@@ -226,19 +226,19 @@ Each element of PATTERNS is a cons cell (REGEXP . WEIGHT)."
     ("^>\\s-+" . 2))
   "Weighted patterns identifying Markdown syntax.")
 
-(defun lispm-writtingwell-detect-format (text &optional filename default-format)
+(defun lispm-writingwell-detect-format (text &optional filename default-format)
   "Detect markup format (`org', `markdown', or `latex') from TEXT and FILENAME.
 When FILENAME has an explicit extension, it takes precedence.
 Otherwise score content heuristics and fall back to DEFAULT-FORMAT
 \(or `markdown')."
-  (or (lispm-writtingwell--format-from-filename filename)
+  (or (lispm-writingwell--format-from-filename filename)
       (let* ((source (or text ""))
-             (latex-score (lispm-writtingwell--score-patterns
-                           lispm-writtingwell--latex-patterns source))
-             (org-score (lispm-writtingwell--score-patterns
-                         lispm-writtingwell--org-patterns source))
-             (md-score (lispm-writtingwell--score-patterns
-                        lispm-writtingwell--markdown-patterns source)))
+             (latex-score (lispm-writingwell--score-patterns
+                           lispm-writingwell--latex-patterns source))
+             (org-score (lispm-writingwell--score-patterns
+                         lispm-writingwell--org-patterns source))
+             (md-score (lispm-writingwell--score-patterns
+                        lispm-writingwell--markdown-patterns source)))
         (cond
          ((and (> latex-score 0) (>= latex-score org-score) (>= latex-score md-score))
           'latex)
@@ -246,13 +246,13 @@ Otherwise score content heuristics and fall back to DEFAULT-FORMAT
           'org)
          ((> md-score 0)
           'markdown)
-         ((lispm-writtingwell-valid-format-p default-format)
+         ((lispm-writingwell-valid-format-p default-format)
           default-format)
          (t 'markdown)))))
 
 ;;; Sentence segmentation
 
-(defun lispm-writtingwell--skip-line-p (line)
+(defun lispm-writingwell--skip-line-p (line)
   "Return non-nil if LINE is markup-only and should not be analyzed."
   (let ((trimmed (string-trim line)))
     (or (string-empty-p trimmed)
@@ -264,7 +264,7 @@ Otherwise score content heuristics and fall back to DEFAULT-FORMAT
         (string-prefix-p "\\end{" trimmed)
         (string-prefix-p "%" trimmed))))
 
-(defun lispm-writtingwell--make-sentence (text start-idx end-idx complete-p)
+(defun lispm-writingwell--make-sentence (text start-idx end-idx complete-p)
   "Build a sentence struct from 0-based START-IDX and END-IDX in TEXT.
 COMPLETE-P is non-nil when the sentence ends with terminal punctuation."
   (let* ((raw (substring text start-idx end-idx))
@@ -276,16 +276,16 @@ COMPLETE-P is non-nil when the sentence ends with terminal punctuation."
          (trim-end (- end-idx trailing)))
     (when (< trim-start trim-end)
       (let ((slice (substring text trim-start trim-end)))
-        (unless (lispm-writtingwell--skip-line-p slice)
-          (lispm-writtingwell-sentence-create
+        (unless (lispm-writingwell--skip-line-p slice)
+          (lispm-writingwell-sentence-create
            :start (1+ trim-start)
            :end (1+ trim-end)
            :text slice
            :hash (secure-hash 'sha1 slice)
            :complete-p (and complete-p t)))))))
 
-(defun lispm-writtingwell-split-sentences (text)
-  "Split TEXT into a list of `lispm-writtingwell-sentence' structs.
+(defun lispm-writingwell-split-sentences (text)
+  "Split TEXT into a list of `lispm-writingwell-sentence' structs.
 Each sentence carries exact 1-based buffer offsets START and END.
 Sentences ending with terminal punctuation (., !, ?, Chinese stops)
 or followed by a blank line have COMPLETE-P set to t."
@@ -303,7 +303,7 @@ or followed by a blank line have COMPLETE-P set to t."
                              (substring text pos)))
           (let ((matched-len (match-end 0)))
             (when (and (not in-code) (> pos seg-start))
-              (when-let* ((s (lispm-writtingwell--make-sentence text seg-start pos t)))
+              (when-let* ((s (lispm-writingwell--make-sentence text seg-start pos t)))
                 (push s results)))
             (setq in-code (not in-code))
             (setq pos (+ pos matched-len))
@@ -314,7 +314,7 @@ or followed by a blank line have COMPLETE-P set to t."
          ((and (eq (aref text pos) ?\n)
                (< (1+ pos) len)
                (eq (aref text (1+ pos)) ?\n))
-          (when-let* ((s (lispm-writtingwell--make-sentence text seg-start pos t)))
+          (when-let* ((s (lispm-writingwell--make-sentence text seg-start pos t)))
             (push s results))
           (setq pos (+ pos 2))
           (while (and (< pos len) (eq (aref text pos) ?\n))
@@ -330,20 +330,20 @@ or followed by a blank line have COMPLETE-P set to t."
             (when (and (< end-pos len)
                        (memq (aref text end-pos) '(?\" ?\' ?\) ?\] ?” ?’ ?）)))
               (setq end-pos (1+ end-pos)))
-            (when-let* ((s (lispm-writtingwell--make-sentence text seg-start end-pos t)))
+            (when-let* ((s (lispm-writingwell--make-sentence text seg-start end-pos t)))
               (push s results))
             (setq pos end-pos)
             (setq seg-start pos)))
          (t
           (setq pos (1+ pos))))))
     (when (and (not in-code) (< seg-start len))
-      (when-let* ((s (lispm-writtingwell--make-sentence text seg-start len nil)))
+      (when-let* ((s (lispm-writingwell--make-sentence text seg-start len nil)))
         (push s results)))
     (nreverse results)))
 
 ;;; Deterministic S-expression parser
 
-(defun lispm-writtingwell--strip-fences (raw)
+(defun lispm-writingwell--strip-fences (raw)
   "Strip optional Markdown code fences around RAW S-expression output."
   (let ((trimmed (string-trim (or raw ""))))
     (save-match-data
@@ -351,44 +351,44 @@ or followed by a blank line have COMPLETE-P set to t."
           (string-trim (match-string 1 trimmed))
         trimmed))))
 
-(defun lispm-writtingwell--read-sexp (raw)
+(defun lispm-writingwell--read-sexp (raw)
   "Safely read a single S-expression from RAW without evaluating it.
-Signals `lispm-writtingwell-parse-error' on syntax errors."
-  (let ((clean (lispm-writtingwell--strip-fences raw)))
+Signals `lispm-writingwell-parse-error' on syntax errors."
+  (let ((clean (lispm-writingwell--strip-fences raw)))
     (when (string-empty-p clean)
-      (signal 'lispm-writtingwell-parse-error (list "Empty S-expression response")))
+      (signal 'lispm-writingwell-parse-error (list "Empty S-expression response")))
     (condition-case err
         (car (read-from-string clean))
       (error
-       (signal 'lispm-writtingwell-parse-error
+       (signal 'lispm-writingwell-parse-error
                (list (format "Malformed S-expression: %s" (error-message-string err))
                      clean))))))
 
-(defun lispm-writtingwell--normalize-fixes (value)
+(defun lispm-writingwell--normalize-fixes (value)
   "Normalize VALUE from :fix into a non-empty list of strings."
   (cond
    ((stringp value) (if (string-empty-p value) nil (list value)))
    ((listp value) (seq-filter (lambda (x) (and (stringp x) (not (string-empty-p x)))) value))
    (t nil)))
 
-(defun lispm-writtingwell--parse-issue-form (form)
-  "Parse a single issue S-expression FORM into a `lispm-writtingwell-issue'."
+(defun lispm-writingwell--parse-issue-form (form)
+  "Parse a single issue S-expression FORM into a `lispm-writingwell-issue'."
   (unless (and (consp form) (memq (car form) '(word syntax)))
-    (signal 'lispm-writtingwell-schema-error
+    (signal 'lispm-writingwell-schema-error
             (list "Issue form must start with `word' or `syntax'" form)))
   (let* ((kind (car form))
          (plist (cdr form))
          (span (plist-get plist :span))
-         (fixes (lispm-writtingwell--normalize-fixes (plist-get plist :fix)))
+         (fixes (lispm-writingwell--normalize-fixes (plist-get plist :fix)))
          (gloss (or (plist-get plist :gloss) (plist-get plist :note) ""))
          (start (plist-get plist :start))
          (end (plist-get plist :end)))
     (unless (and (stringp span) (not (string-empty-p span)))
-      (signal 'lispm-writtingwell-schema-error
+      (signal 'lispm-writingwell-schema-error
               (list "Issue :span must be a non-empty string" form)))
     (unless (stringp gloss)
       (setq gloss (format "%s" gloss)))
-    (lispm-writtingwell-issue-create
+    (lispm-writingwell-issue-create
      :kind kind
      :span span
      :fixes fixes
@@ -396,17 +396,17 @@ Signals `lispm-writtingwell-parse-error' on syntax errors."
      :start (and (integerp start) start)
      :end (and (integerp end) end))))
 
-(defconst lispm-writtingwell--analysis-metadata-tags
+(defconst lispm-writingwell--analysis-metadata-tags
   '(logic-gap lexical syntax-stats discourse score)
   "Non-issue metadata form heads permitted inside `(ok ...)' and `(analysis ...)'.")
 
-(defun lispm-writtingwell-parse-analysis (raw)
+(defun lispm-writingwell-parse-analysis (raw)
   "Parse deterministic analysis S-expression RAW into a list of issues.
 Accepted forms:
   (ok ...)
   (analysis (word :span S :fix (F...) :gloss G)
             (syntax :span S :fix F :note N) ...)"
-  (let ((sexp (lispm-writtingwell--read-sexp raw)))
+  (let ((sexp (lispm-writingwell--read-sexp raw)))
     (pcase sexp
       (`(ok . ,_rest) nil)
       (`(analysis . ,items)
@@ -414,33 +414,33 @@ Accepted forms:
         (lambda (item)
           (cond
            ((and (consp item) (memq (car item) '(word syntax)))
-            (lispm-writtingwell--parse-issue-form item))
+            (lispm-writingwell--parse-issue-form item))
            ((and (consp item)
-                 (memq (car item) lispm-writtingwell--analysis-metadata-tags))
+                 (memq (car item) lispm-writingwell--analysis-metadata-tags))
             nil)
            (t
-            (signal 'lispm-writtingwell-schema-error
+            (signal 'lispm-writingwell-schema-error
                     (list "Unexpected item inside (analysis ...)" item)))))
         items))
       (_
-       (signal 'lispm-writtingwell-schema-error
+       (signal 'lispm-writingwell-schema-error
                (list "Expected (ok) or (analysis ...)" sexp))))))
 
-(defun lispm-writtingwell--parse-logic-gap-form (form)
+(defun lispm-writingwell--parse-logic-gap-form (form)
   "Parse a `(logic-gap ...)' S-expression FORM into a logic-gap struct."
   (let* ((plist (cdr form))
          (sid (or (plist-get plist :sentence) ""))
          (kind (or (plist-get plist :kind) 'topic-jump))
          (reason (or (plist-get plist :reason) "")))
-    (lispm-writtingwell-logic-gap-create
+    (lispm-writingwell-logic-gap-create
      :sentence-id (if (stringp sid) sid (format "%s" sid))
      :kind (if (symbolp kind) kind (intern (format "%s" kind)))
      :reason (if (stringp reason) reason (format "%s" reason)))))
 
-(defun lispm-writtingwell--parse-score-plist (plist)
-  "Convert a `:overall ... :cefr ...' PLIST into a `lispm-writtingwell-score'."
+(defun lispm-writingwell--parse-score-plist (plist)
+  "Convert a `:overall ... :cefr ...' PLIST into a `lispm-writingwell-score'."
   (when (listp plist)
-    (lispm-writtingwell-score-create
+    (lispm-writingwell-score-create
      :overall (float (or (plist-get plist :overall) 0.0))
      :lexical (float (or (plist-get plist :lexical) 0.0))
      :grammar (float (or (plist-get plist :grammar) 0.0))
@@ -450,9 +450,9 @@ Accepted forms:
      :cefr (let ((c (plist-get plist :cefr)))
              (if (stringp c) c (format "%s" (or c "A1")))))))
 
-(defun lispm-writtingwell-parse-document-report (raw)
-  "Parse full analysis S-expression RAW into a `lispm-writtingwell-doc-report'."
-  (let ((sexp (lispm-writtingwell--read-sexp raw))
+(defun lispm-writingwell-parse-document-report (raw)
+  "Parse full analysis S-expression RAW into a `lispm-writingwell-doc-report'."
+  (let ((sexp (lispm-writingwell--read-sexp raw))
         (issues nil)
         (gaps nil)
         (score nil)
@@ -460,24 +460,24 @@ Accepted forms:
         (syntax-stats nil)
         (discourse nil))
     (unless (and (consp sexp) (memq (car sexp) '(ok analysis)))
-      (signal 'lispm-writtingwell-schema-error
+      (signal 'lispm-writingwell-schema-error
               (list "Expected (ok ...) or (analysis ...)" sexp)))
     (dolist (item (cdr sexp))
       (when (consp item)
         (pcase (car item)
           ((or 'word 'syntax)
-           (push (lispm-writtingwell--parse-issue-form item) issues))
+           (push (lispm-writingwell--parse-issue-form item) issues))
           ('logic-gap
-           (push (lispm-writtingwell--parse-logic-gap-form item) gaps))
+           (push (lispm-writingwell--parse-logic-gap-form item) gaps))
           ('score
-           (setq score (lispm-writtingwell--parse-score-plist (cdr item))))
+           (setq score (lispm-writingwell--parse-score-plist (cdr item))))
           ('lexical
            (setq lexical (cdr item)))
           ('syntax-stats
            (setq syntax-stats (cdr item)))
           ('discourse
            (setq discourse (cdr item))))))
-    (lispm-writtingwell-doc-report-create
+    (lispm-writingwell-doc-report-create
      :issues (nreverse issues)
      :logic-gaps (nreverse gaps)
      :score score
@@ -485,9 +485,9 @@ Accepted forms:
      :syntax-stats syntax-stats
      :discourse discourse)))
 
-(defun lispm-writtingwell-parse-score (raw)
+(defun lispm-writingwell-parse-score (raw)
   "Extract the `(score ...)' plist from analysis or score S-expression RAW."
-  (let ((sexp (lispm-writtingwell--read-sexp raw)))
+  (let ((sexp (lispm-writingwell--read-sexp raw)))
     (pcase sexp
       (`(score . ,plist) plist)
       (`(,(or 'ok 'analysis) . ,items)
@@ -496,51 +496,51 @@ Accepted forms:
          (cdr form)))
       (_ nil))))
 
-(defun lispm-writtingwell--parse-synonym-item (item)
-  "Parse a synonym ITEM into a `lispm-writtingwell-synonym' struct."
+(defun lispm-writingwell--parse-synonym-item (item)
+  "Parse a synonym ITEM into a `lispm-writingwell-synonym' struct."
   (cond
    ((stringp item)
-    (lispm-writtingwell-synonym-create :word item :gloss ""))
+    (lispm-writingwell-synonym-create :word item :gloss ""))
    ((and (consp item) (stringp (car item)))
-    (lispm-writtingwell-synonym-create
+    (lispm-writingwell-synonym-create
      :word (car item)
      :gloss (if (stringp (cadr item)) (cadr item) "")))
    (t
-    (signal 'lispm-writtingwell-schema-error
+    (signal 'lispm-writingwell-schema-error
             (list "Synonym item must be a string or (WORD GLOSS)" item)))))
 
-(defun lispm-writtingwell-parse-synonyms (raw)
+(defun lispm-writingwell-parse-synonyms (raw)
   "Parse deterministic synonym S-expression RAW.
 Returns a cons cell (WORD . LIST-OF-SYNONYMS).
 Accepted form:
   (synonyms :word \"fast\" :items ((\"rapid\" \"quick\") ...))"
-  (let ((sexp (lispm-writtingwell--read-sexp raw)))
+  (let ((sexp (lispm-writingwell--read-sexp raw)))
     (unless (and (consp sexp) (eq (car sexp) 'synonyms))
-      (signal 'lispm-writtingwell-schema-error
+      (signal 'lispm-writingwell-schema-error
               (list "Expected (synonyms :word ... :items ...)" sexp)))
     (let* ((plist (cdr sexp))
            (word (plist-get plist :word))
            (items (plist-get plist :items)))
       (unless (stringp word)
-        (signal 'lispm-writtingwell-schema-error
+        (signal 'lispm-writingwell-schema-error
                 (list "Synonyms :word must be a string" sexp)))
       (unless (listp items)
-        (signal 'lispm-writtingwell-schema-error
+        (signal 'lispm-writingwell-schema-error
                 (list "Synonyms :items must be a list" sexp)))
-      (cons word (mapcar #'lispm-writtingwell--parse-synonym-item items)))))
+      (cons word (mapcar #'lispm-writingwell--parse-synonym-item items)))))
 
 ;;; Issue span location
 
-(defun lispm-writtingwell-locate-issues (sentence issues)
+(defun lispm-writingwell-locate-issues (sentence issues)
   "Return fresh copies of ISSUES with 1-based buffer offsets inside SENTENCE."
-  (let ((text (lispm-writtingwell-sentence-text sentence))
-        (base (lispm-writtingwell-sentence-start sentence))
-        (len (length (lispm-writtingwell-sentence-text sentence))))
+  (let ((text (lispm-writingwell-sentence-text sentence))
+        (base (lispm-writingwell-sentence-start sentence))
+        (len (length (lispm-writingwell-sentence-text sentence))))
     (seq-keep
      (lambda (issue)
-       (let* ((span (lispm-writtingwell-issue-span issue))
-              (rel-start (lispm-writtingwell-issue-start issue))
-              (rel-end (lispm-writtingwell-issue-end issue))
+       (let* ((span (lispm-writingwell-issue-span issue))
+              (rel-start (lispm-writingwell-issue-start issue))
+              (rel-end (lispm-writingwell-issue-end issue))
               (exact-ok (and (integerp rel-start) (integerp rel-end)
                              (>= rel-start 0) (<= rel-end len) (< rel-start rel-end)
                              (equal (substring text rel-start rel-end) span)))
@@ -553,16 +553,16 @@ Accepted form:
                                (when (string-match (regexp-quote span) text)
                                  (match-beginning 0)))))))))
          (when idx
-           (lispm-writtingwell-issue-create
-            :kind (lispm-writtingwell-issue-kind issue)
+           (lispm-writingwell-issue-create
+            :kind (lispm-writingwell-issue-kind issue)
             :span span
-            :fixes (copy-sequence (lispm-writtingwell-issue-fixes issue))
-            :gloss (lispm-writtingwell-issue-gloss issue)
+            :fixes (copy-sequence (lispm-writingwell-issue-fixes issue))
+            :gloss (lispm-writingwell-issue-gloss issue)
             :start (+ base idx)
             :end (+ base idx (length span))))))
      issues)))
 
-(defun lispm-writtingwell--sentence-id-indices (sentence-id)
+(defun lispm-writingwell--sentence-id-indices (sentence-id)
   "Parse SENTENCE-ID like \"p1_s2\" into (PARA-INDEX . SENT-INDEX), or nil."
   (save-match-data
     (when (and (stringp sentence-id)
@@ -570,7 +570,7 @@ Accepted form:
       (cons (string-to-number (match-string 1 sentence-id))
             (string-to-number (match-string 2 sentence-id))))))
 
-(defun lispm-writtingwell--paragraph-sentences (text)
+(defun lispm-writingwell--paragraph-sentences (text)
   "Return an alist mapping (PARA-IDX . SENT-IDX) to 1-based (START . END) in TEXT."
   (let ((len (length text))
         (pos 0)
@@ -583,34 +583,34 @@ Accepted form:
                (chunk (substring text pos para-end)))
           (unless (string-empty-p (string-trim chunk))
             (setq para-idx (1+ para-idx))
-            (let ((sents (lispm-writtingwell-split-sentences chunk))
+            (let ((sents (lispm-writingwell-split-sentences chunk))
                   (sent-idx 0))
               (dolist (s sents)
                 (setq sent-idx (1+ sent-idx))
                 (push (cons (cons para-idx sent-idx)
-                            (cons (+ pos (lispm-writtingwell-sentence-start s))
-                                  (+ pos (lispm-writtingwell-sentence-end s))))
+                            (cons (+ pos (lispm-writingwell-sentence-start s))
+                                  (+ pos (lispm-writingwell-sentence-end s))))
                       result))))
           (setq pos (if sep (match-end 0) len)))))
     (nreverse result)))
 
-(defun lispm-writtingwell-locate-logic-gaps (text gaps)
+(defun lispm-writingwell-locate-logic-gaps (text gaps)
   "Return fresh copies of GAPS with 1-based buffer offsets inside TEXT."
   (if (null gaps)
       nil
-    (let ((index-map (lispm-writtingwell--paragraph-sentences (or text ""))))
+    (let ((index-map (lispm-writingwell--paragraph-sentences (or text ""))))
       (mapcar
        (lambda (gap)
-         (let* ((key (lispm-writtingwell--sentence-id-indices
-                      (lispm-writtingwell-logic-gap-sentence-id gap)))
+         (let* ((key (lispm-writingwell--sentence-id-indices
+                      (lispm-writingwell-logic-gap-sentence-id gap)))
                 (bounds (and key (cdr (assoc key index-map)))))
-           (lispm-writtingwell-logic-gap-create
-            :sentence-id (lispm-writtingwell-logic-gap-sentence-id gap)
-            :kind (lispm-writtingwell-logic-gap-kind gap)
-            :reason (lispm-writtingwell-logic-gap-reason gap)
+           (lispm-writingwell-logic-gap-create
+            :sentence-id (lispm-writingwell-logic-gap-sentence-id gap)
+            :kind (lispm-writingwell-logic-gap-kind gap)
+            :reason (lispm-writingwell-logic-gap-reason gap)
             :start (car bounds)
             :end (cdr bounds))))
        gaps))))
 
-(provide 'lispm-writtingwell-model)
-;;; lispm-writtingwell-model.el ends here
+(provide 'lispm-writingwell-model)
+;;; lispm-writingwell-model.el ends here

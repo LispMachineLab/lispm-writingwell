@@ -1,9 +1,9 @@
-#+TITLE: lispm-writtingwell
+#+TITLE: lispm-writingwell
 #+DESCRIPTION: Real-time AI writing studio for Org, Markdown, and LaTeX in Emacs
 
 * Overview
 
-=lispm-writtingwell= is a 3-pane writing environment for Emacs 30.1+ supporting *Org*, *Markdown*, and *LaTeX* with automatic syntax mode switching, live right-hand preview, and real-time asynchronous AI proofreading via deterministic S-expressions.
+=lispm-writingwell= is a 3-pane writing environment for Emacs 30.1+ supporting *Org*, *Markdown*, and *LaTeX* with automatic syntax mode switching, live right-hand preview, and real-time asynchronous AI proofreading via deterministic S-expressions.
 
 #+begin_example
 +-------------------------------+-------------------------------+
@@ -38,26 +38,26 @@
 
 #+begin_src elisp
 (add-to-list 'load-path "/path/to/lispm/sdk")
-(add-to-list 'load-path "/path/to/lispm-writtingwell")
-(require 'lispm-writtingwell)
+(add-to-list 'load-path "/path/to/lispm-writingwell")
+(require 'lispm-writingwell)
 
 ;; Zero-LLM: automatically downloads & SHA-256 verifies writingwell-core on first use.
 ;; Launch the 3-pane studio:
-M-x lispm-writtingwell
+M-x lispm-writingwell
 ;; Or open a specific file:
-M-x lispm-writtingwell-open-file
+M-x lispm-writingwell-open-file
 #+end_src
 
 * Keybindings (in the editor pane)
 
 | Key | Command | Description |
 |-----+---------+-------------|
-| =mouse-1= | =lispm-writtingwell-mouse-inspect= | Inspect red/yellow issue or lookup synonyms for clicked word |
-| =C-c w i= | =lispm-writtingwell-inspect-at-point= | Inspect issue or word at point |
-| =C-c w a= | =lispm-writtingwell-analyze-all= | Analyze all sentences in buffer |
-| =C-c w m= | =lispm-writtingwell-set-format= | Manually choose =org=, =markdown=, =latex=, or =auto= |
-| =C-c w r= | =lispm-writtingwell-refresh-preview= | Force refresh right-hand preview |
-| =C-c w q= | =lispm-writtingwell-quit= | Quit WritingWell and clean up timers/buffers |
+| =mouse-1= | =lispm-writingwell-mouse-inspect= | Inspect red/yellow issue or lookup synonyms for clicked word |
+| =C-c w i= | =lispm-writingwell-inspect-at-point= | Inspect issue or word at point |
+| =C-c w a= | =lispm-writingwell-analyze-all= | Analyze all sentences in buffer |
+| =C-c w m= | =lispm-writingwell-set-format= | Manually choose =org=, =markdown=, =latex=, or =auto= |
+| =C-c w r= | =lispm-writingwell-refresh-preview= | Force refresh right-hand preview |
+| =C-c w q= | =lispm-writingwell-quit= | Quit WritingWell and clean up timers/buffers |
 
 * Development & Testing
 

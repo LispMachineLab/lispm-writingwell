@@ -10,7 +10,7 @@
 ;; on `bench/dataset.eld'.
 ;;
 ;; Usage:
-;;   emacs -Q --batch -L . -L ../lispm/sdk -l bench/run-bench.el -f lispm-writtingwell-bench-main
+;;   emacs -Q --batch -L . -L ../lispm/sdk -l bench/run-bench.el -f lispm-writingwell-bench-main
 ;;
 ;; Set BENCH_LLM=1 with OPENAI_API_KEY (and optional BENCH_API_URL, BENCH_MODEL)
 ;; to include live LLM measurements alongside `writingwell-core'.
@@ -21,21 +21,21 @@
 (require 'json)
 (require 'seq)
 (require 'subr-x)
-(require 'lispm-writtingwell-model)
-(require 'lispm-writtingwell-ai)
+(require 'lispm-writingwell-model)
+(require 'lispm-writingwell-ai)
 
-(defconst lispm-writtingwell-bench--dir
+(defconst lispm-writingwell-bench--dir
   (file-name-directory (or load-file-name buffer-file-name default-directory))
   "Directory holding the benchmark dataset and runner.")
 
-(defun lispm-writtingwell-bench--read-dataset ()
+(defun lispm-writingwell-bench--read-dataset ()
   "Read labeled cases from `bench/dataset.eld'."
-  (let ((file (expand-file-name "dataset.eld" lispm-writtingwell-bench--dir)))
+  (let ((file (expand-file-name "dataset.eld" lispm-writingwell-bench--dir)))
     (with-temp-buffer
       (insert-file-contents file)
       (read (current-buffer)))))
 
-(defun lispm-writtingwell-bench--percentile (sorted-values p)
+(defun lispm-writingwell-bench--percentile (sorted-values p)
   "Return the P-th percentile (0..100) from non-empty SORTED-VALUES."
   (if (null sorted-values)
       0.0
@@ -43,15 +43,15 @@
            (idx (min (1- n) (max 0 (floor (* (/ p 100.0) (1- n)))))))
       (nth idx sorted-values))))
 
-(defun lispm-writtingwell-bench--issue-matches-p (issue expected)
+(defun lispm-writingwell-bench--issue-matches-p (issue expected)
   "Return non-nil if ISSUE matches EXPECTED pair (KIND SPAN)."
   (let ((exp-span (downcase (cadr expected)))
-        (got-span (downcase (lispm-writtingwell-issue-span issue))))
+        (got-span (downcase (lispm-writingwell-issue-span issue))))
     (or (equal got-span exp-span)
         (string-search exp-span got-span)
         (string-search got-span exp-span))))
 
-(defun lispm-writtingwell-bench--score-case (issues expected)
+(defun lispm-writingwell-bench--score-case (issues expected)
   "Return plist (:tp :fp :fn) comparing ISSUES against EXPECTED pairs."
   (let ((matched-exp nil)
         (tp 0)
@@ -59,14 +59,14 @@
     (dolist (iss issues)
       (let ((hit (seq-find (lambda (e)
                              (and (not (memq e matched-exp))
-                                  (lispm-writtingwell-bench--issue-matches-p iss e)))
+                                  (lispm-writingwell-bench--issue-matches-p iss e)))
                            expected)))
         (if hit
             (progn (push hit matched-exp) (setq tp (1+ tp)))
           (setq fp (1+ fp)))))
     (list :tp tp :fp fp :fn (- (length expected) (length matched-exp)))))
 
-(defun lispm-writtingwell-bench--eval-engine (name fn dataset)
+(defun lispm-writingwell-bench--eval-engine (name fn dataset)
   "Evaluate engine NAME calling FN on each case text in DATASET.
 FN returns plist (:raw SEXP-STRING :tokens-in N :tokens-out N :error MSG)."
   (let ((latencies nil)
@@ -93,8 +93,8 @@ FN returns plist (:raw SEXP-STRING :tokens-in N :tokens-out N :error MSG)."
         (if (plist-get res :error)
             (setq parse-errors (1+ parse-errors))
           (condition-case _err
-              (let* ((issues (lispm-writtingwell-parse-analysis raw))
-                     (sc (lispm-writtingwell-bench--score-case issues expected)))
+              (let* ((issues (lispm-writingwell-parse-analysis raw))
+                     (sc (lispm-writingwell-bench--score-case issues expected)))
                 (setq tp (+ tp (plist-get sc :tp)))
                 (setq fp (+ fp (plist-get sc :fp)))
                 (setq fn-count (+ fn-count (plist-get sc :fn)))
@@ -122,8 +122,8 @@ FN returns plist (:raw SEXP-STRING :tokens-in N :tokens-out N :error MSG)."
            (fpr (if (> clean-total 0) (/ (float clean-fp) clean-total) 0.0)))
       (list :name name
             :cases (length dataset)
-            :p50-ms (lispm-writtingwell-bench--percentile sorted 50)
-            :p95-ms (lispm-writtingwell-bench--percentile sorted 95)
+            :p50-ms (lispm-writingwell-bench--percentile sorted 50)
+            :p95-ms (lispm-writingwell-bench--percentile sorted 95)
             :mean-ms (/ (apply #'+ 0.0 latencies) (max 1 (length latencies)))
             :tp tp :fp fp :fn fn-count
             :precision prec :recall rec :f1 f1 :fpr fpr
@@ -131,7 +131,7 @@ FN returns plist (:raw SEXP-STRING :tokens-in N :tokens-out N :error MSG)."
             :determinism (/ (float det-matches) 5.0)
             :tokens-in tokens-in :tokens-out tokens-out))))
 
-(defun lispm-writtingwell-bench--llm-call (url model key text)
+(defun lispm-writingwell-bench--llm-call (url model key text)
   "Synchronously call OpenAI-compatible URL for MODEL with optional KEY on TEXT."
   (let* ((sys "You are a strict proofreading engine. Reply ONLY with one valid Lisp S-expression, no markdown fences, no prose. Schema: if no errors: (ok). If errors: (analysis (word :span \"exact wrong word\" :fix (\"correct\") :gloss \"brief reason\") (syntax :span \"exact wrong phrase\" :fix \"fixed\" :note \"brief reason\")).")
          (body (json-serialize
@@ -173,7 +173,7 @@ FN returns plist (:raw SEXP-STRING :tokens-in N :tokens-out N :error MSG)."
                    (list :error (error-message-string err))))))))
       (ignore-errors (delete-file tmp)))))
 
-(defun lispm-writtingwell-bench--print-row (r)
+(defun lispm-writingwell-bench--print-row (r)
   "Print a summary row for benchmark result plist R."
   (princ (format "| %-26s | %8.2f | %8.2f | %5.1f%% | %5.1f%% | %5.1f%% | %4.1f%% | %3d | %5.0f%% | %d / %d |\n"
                  (plist-get r :name)
@@ -188,14 +188,14 @@ FN returns plist (:raw SEXP-STRING :tokens-in N :tokens-out N :error MSG)."
                  (plist-get r :tokens-in)
                  (plist-get r :tokens-out))))
 
-(defun lispm-writtingwell-bench-main ()
+(defun lispm-writingwell-bench-main ()
   "Run the benchmark suite and print Markdown results."
-  (unless (lispm-writtingwell-core--try-load-existing)
-    (error "writingwell-core native module not installed; run `lispm-writtingwell-core-install'"))
-  (let* ((dataset (lispm-writtingwell-bench--read-dataset))
+  (unless (lispm-writingwell-core--try-load-existing)
+    (error "writingwell-core native module not installed; run `lispm-writingwell-core-install'"))
+  (let* ((dataset (lispm-writingwell-bench--read-dataset))
          (results nil)
          (models-env (getenv "BENCH_MODELS")))
-    (push (lispm-writtingwell-bench--eval-engine
+    (push (lispm-writingwell-bench--eval-engine
            "writingwell-core v0.1.0"
            (lambda (text)
              (list :raw (writingwell-native-analyze text)
@@ -211,16 +211,16 @@ FN returns plist (:raw SEXP-STRING :tokens-in N :tokens-out N :error MSG)."
                        (list (or (getenv "BENCH_MODEL") "gpt-6.1-sol")))))
         (dolist (model models)
           (message "Benchmarking %s..." model)
-          (push (lispm-writtingwell-bench--eval-engine
+          (push (lispm-writingwell-bench--eval-engine
                  model
                  (lambda (text)
-                   (lispm-writtingwell-bench--llm-call url model key text))
+                   (lispm-writingwell-bench--llm-call url model key text))
                  dataset)
                 results))))
     (princ "\n| Engine                     |  p50(ms) |  p95(ms) |  Prec  |  Rec   |   F1   |  FPR  | Err | Determ | Tokens(in/out) |\n")
     (princ "|----------------------------|---------:|---------:|-------:|-------:|-------:|------:|----:|-------:|---------------:|\n")
     (dolist (r (nreverse results))
-      (lispm-writtingwell-bench--print-row r))))
+      (lispm-writingwell-bench--print-row r))))
 
 (provide 'run-bench)
 ;;; run-bench.el ends here

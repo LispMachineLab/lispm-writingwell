@@ -5,7 +5,7 @@
 ;; Author: Ryan.K
 ;; URL: https://github.com/LispMachineLab/lispm-writingwell
 ;; Version: 0.2.0
-;; Package-Requires: ((emacs "30.1"))
+;; Package-Requires: ((emacs "30.1") (lispm-ui "0.14.5"))
 ;; Keywords: wp, outlines, tex
 ;; SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -15,13 +15,15 @@
 
 ;; Zero-LLM English writing analyzer for `lispm-writingwell', backed by
 ;; the native Rust Emacs Dynamic Module from `RyanKung/writingwell-core'
-;; (`libwritingwell_native.dylib' / `.so').  Downloads and SHA-256 verifies
-;; the pinned prebuilt archive asynchronously on first use when not already
-;; cached on disk.
+;; (`libwritingwell_native.dylib' / `.so').  Delegates GitHub Release
+;; archive resolution, asynchronous downloading, caching, and SHA-256
+;; verification to `lispm-prebuilt', using checksums pinned in
+;; `lispm-writingwell-core-sums.eld'.
 
 ;;; Code:
 
 (require 'cl-lib)
+(require 'lispm-prebuilt)
 (require 'seq)
 (require 'subr-x)
 (require 'lispm-writingwell-model)
@@ -40,9 +42,11 @@
 (defconst lispm-writingwell-core-version "v0.1.0"
   "Pinned `writingwell-core' release tag.")
 
-(defconst lispm-writingwell-core-release-url
+(defcustom lispm-writingwell-core-release-url
   "https://github.com/RyanKung/writingwell-core/releases/download"
-  "Base GitHub releases download URL for `writingwell-core'.")
+  "Base GitHub releases download URL for `writingwell-core'."
+  :type 'string
+  :group 'lispm-writingwell-core)
 
 (defconst lispm-writingwell-core-pinned-sha256
   '(("aarch64-apple-darwin"
@@ -76,35 +80,68 @@ When non-nil, called as (FUNCALL FN KIND PAYLOAD CALLBACK) where KIND
 is `analysis' or `synonyms', PAYLOAD is a plist, and CALLBACK is
 \(lambda (STATUS DATA)) with STATUS `:ok' or `:error'.")
 
-(defvar lispm-writingwell-core--download-process nil
-  "Active background download process for `writingwell-core', if any.")
+(defconst lispm-writingwell-core--lisp-directory
+  (file-name-directory (or load-file-name buffer-file-name default-directory))
+  "Directory containing `lispm-writingwell-ai.el' and its pin files.")
 
-(defvar lispm-writingwell-core--waiters nil
-  "Callbacks waiting for `writingwell-core' download and load to finish.")
+(defvar lispm-writingwell-core-source 'download
+  "Where `writingwell-core' comes from; `download' fetches pinned releases.")
+
+(defvar lispm-writingwell-core-targets
+  '("aarch64-apple-darwin" "x86_64-unknown-linux-gnu")
+  "Target triples for which `writingwell-core' prebuilt archives are published.")
+
+(defvar lispm-writingwell-core-sums-file
+  (expand-file-name "lispm-writingwell-core-sums.eld"
+                    lispm-writingwell-core--lisp-directory)
+  "File pinning the SHA-256 digests of `writingwell-core' release archives.")
+
+(defun lispm-writingwell-core--archive-files ()
+  "Return the unpacked archive entries expected for the current target."
+  (when-let* ((target (lispm-prebuilt-target 'lispm-writingwell-core)))
+    (list (format "writingwell-%s" target)
+          (format "writingwell-%s/emacs/libwritingwell_native%s"
+                  target (lispm-prebuilt-suffix target)))))
+
+(lispm-prebuilt-define 'lispm-writingwell-core
+  :title "writingwell-core's native module"
+  :root lispm-writingwell-core--lisp-directory
+  :sources '("lispm-writingwell-core-release.eld")
+  :targets (lambda () lispm-writingwell-core-targets)
+  :url 'lispm-writingwell-core-release-url
+  :source 'lispm-writingwell-core-source
+  :release (lambda () lispm-writingwell-core-version)
+  :asset "writingwell-%t.tar.gz"
+  :files (lambda () (lispm-writingwell-core--archive-files))
+  :prebuilt (lambda () lispm-writingwell-core-cache-directory)
+  :sums (lambda () lispm-writingwell-core-sums-file))
 
 ;;; Platform target and cached path helpers
 
 (defun lispm-writingwell-core--target ()
   "Return the supported `writingwell-core' target triple for this Emacs."
-  (cond
-   ((string-match-p "\\`\\(?:aarch64\\|arm64\\)-apple-darwin" system-configuration)
-    "aarch64-apple-darwin")
-   ((string-match-p "\\`x86_64-[^-]+-linux-gnu\\'" system-configuration)
-    "x86_64-unknown-linux-gnu")
-   (t nil)))
+  (lispm-prebuilt-target 'lispm-writingwell-core))
 
-(defun lispm-writingwell-core--lib-ext (target)
-  "Return shared library extension for TARGET."
-  (if (string-suffix-p "-apple-darwin" target) "dylib" "so"))
+(defun lispm-writingwell-core--module-in-dir (dir)
+  "Return the native module file path inside unpacked release DIR, or nil."
+  (when-let* ((target (lispm-writingwell-core--target)))
+    (expand-file-name
+     (format "emacs/libwritingwell_native%s" (lispm-prebuilt-suffix target))
+     dir)))
 
 (defun lispm-writingwell-core--cached-module-path ()
   "Return expected path to the cached native dynamic module, or nil."
+  (when-let* ((dir (lispm-prebuilt-prebuilt-file 'lispm-writingwell-core)))
+    (lispm-writingwell-core--module-in-dir dir)))
+
+(defun lispm-writingwell-core--legacy-cached-module-path ()
+  "Return legacy pre-`lispm-prebuilt' cached module path, or nil."
   (when-let* ((target (lispm-writingwell-core--target)))
     (expand-file-name
-     (format "%s/writingwell-%s/emacs/libwritingwell_native.%s"
+     (format "%s/writingwell-%s/emacs/libwritingwell_native%s"
              lispm-writingwell-core-version
              target
-             (lispm-writingwell-core--lib-ext target))
+             (lispm-prebuilt-suffix target))
      lispm-writingwell-core-cache-directory)))
 
 (defun lispm-writingwell-core-loaded-p ()
@@ -115,9 +152,13 @@ is `analysis' or `synonyms', PAYLOAD is a plist, and CALLBACK is
 
 (defun lispm-writingwell-core-loading-p ()
   "Return non-nil while `writingwell-core' is actively downloading."
-  (and (processp lispm-writingwell-core--download-process)
-       (process-live-p lispm-writingwell-core--download-process)
-       t))
+  (lispm-prebuilt-getting-p 'lispm-writingwell-core))
+
+(defun lispm-writingwell-core--load-module-file (path)
+  "Load native dynamic module at PATH and return non-nil when ready."
+  (when (and (stringp path) (file-readable-p path))
+    (module-load path)
+    (lispm-writingwell-core-loaded-p)))
 
 (defun lispm-writingwell-core--try-load-existing ()
   "Attempt to load `writingwell-native' from disk if already present.
@@ -126,86 +167,32 @@ Returns non-nil when loaded."
       (when-let* ((path (or (and (stringp lispm-writingwell-core-module-path)
                                  (file-readable-p lispm-writingwell-core-module-path)
                                  lispm-writingwell-core-module-path)
-                            (let ((cached (lispm-writingwell-core--cached-module-path)))
-                              (and cached (file-readable-p cached) cached)))))
-        (module-load path)
-        (lispm-writingwell-core-loaded-p))))
-
-(defun lispm-writingwell-core--sha256-file (file)
-  "Return lowercase hex SHA-256 digest of FILE."
-  (with-temp-buffer
-    (set-buffer-multibyte nil)
-    (insert-file-contents-literally file)
-    (secure-hash 'sha256 (current-buffer))))
-
-(defun lispm-writingwell-core--finish-waiters (status message)
-  "Notify all pending waiters with STATUS (`:ok' or `:error') and MESSAGE."
-  (let ((waiters (nreverse lispm-writingwell-core--waiters)))
-    (setq lispm-writingwell-core--waiters nil)
-    (dolist (fn waiters)
-      (funcall fn status message))))
-
-(defun lispm-writingwell-core--download-async (callback)
-  "Download, verify, unpack, and load `writingwell-core' asynchronously.
-Invokes CALLBACK with (:ok nil) or (:error MESSAGE)."
-  (push callback lispm-writingwell-core--waiters)
-  (unless (and (processp lispm-writingwell-core--download-process)
-               (process-live-p lispm-writingwell-core--download-process))
-    (let* ((target (lispm-writingwell-core--target))
-           (expected (and target (cdr (assoc target lispm-writingwell-core-pinned-sha256 #'equal)))))
-      (if (not (and target expected))
-          (lispm-writingwell-core--finish-waiters
-           :error (format "No prebuilt writingwell-core archive for %s; set `lispm-writingwell-core-module-path'"
-                          system-configuration))
-        (let* ((dest-dir (expand-file-name lispm-writingwell-core-version
-                                           lispm-writingwell-core-cache-directory))
-               (archive (expand-file-name (format "writingwell-%s.tar.gz" target) dest-dir))
-               (url (format "%s/%s/writingwell-%s.tar.gz"
-                            lispm-writingwell-core-release-url
-                            lispm-writingwell-core-version
-                            target)))
-          (make-directory dest-dir t)
-          (setq lispm-writingwell-core--download-process
-                (make-process
-                 :name "writingwell-core-download"
-                 :buffer nil
-                 :noquery t
-                 :command (list "curl" "-fsSL" "--max-time" "180" "-o" archive url)
-                 :sentinel
-                 (lambda (proc _event)
-                   (when (memq (process-status proc) '(exit signal))
-                     (setq lispm-writingwell-core--download-process nil)
-                     (if (/= (process-exit-status proc) 0)
-                         (progn
-                           (ignore-errors (delete-file archive))
-                           (lispm-writingwell-core--finish-waiters
-                            :error (format "Failed to download writingwell-core from %s" url)))
-                       (let ((actual (lispm-writingwell-core--sha256-file archive)))
-                         (if (not (equal actual expected))
-                             (progn
-                               (ignore-errors (delete-file archive))
-                               (lispm-writingwell-core--finish-waiters
-                                :error (format "SHA-256 mismatch for writingwell-core (expected %s, got %s)"
-                                               expected actual)))
-                           (let ((rc (call-process "tar" nil nil nil "-xzf" archive "-C" dest-dir)))
-                             (ignore-errors (delete-file archive))
-                             (if (/= rc 0)
-                                 (lispm-writingwell-core--finish-waiters
-                                  :error "Failed to unpack writingwell-core archive")
-                               (condition-case err
-                                   (if (lispm-writingwell-core--try-load-existing)
-                                       (lispm-writingwell-core--finish-waiters :ok nil)
-                                     (lispm-writingwell-core--finish-waiters
-                                      :error "Unpacked archive missing libwritingwell_native"))
-                                 (error
-                                  (lispm-writingwell-core--finish-waiters
-                                   :error (error-message-string err))))))))))))))))))
+                            (when-let* ((dir (lispm-prebuilt-file 'lispm-writingwell-core)))
+                              (lispm-writingwell-core--module-in-dir dir))
+                            (let ((legacy (lispm-writingwell-core--legacy-cached-module-path)))
+                              (and legacy (file-readable-p legacy) legacy)))))
+        (lispm-writingwell-core--load-module-file path))))
 
 (defun lispm-writingwell-core-ensure (callback)
   "Ensure `writingwell-native' is loaded, then invoke CALLBACK with STATUS MESSAGE."
   (if (lispm-writingwell-core--try-load-existing)
       (funcall callback :ok nil)
-    (lispm-writingwell-core--download-async callback)))
+    (lispm-prebuilt-get
+     'lispm-writingwell-core
+     (lambda (dir why)
+       (if (or why (not dir))
+           (funcall callback :error
+                    (or why
+                        (format "No prebuilt writingwell-core archive for %s; set `lispm-writingwell-core-module-path'"
+                                system-configuration)))
+         (condition-case err
+             (let ((module-path (lispm-writingwell-core--module-in-dir dir)))
+               (if (or (lispm-writingwell-core-loaded-p)
+                       (lispm-writingwell-core--load-module-file module-path))
+                   (funcall callback :ok nil)
+                 (funcall callback :error "Unpacked archive missing libwritingwell_native")))
+           (error
+            (funcall callback :error (error-message-string err)))))))))
 
 ;;;###autoload
 (defun lispm-writingwell-core-install ()
@@ -226,8 +213,7 @@ Invokes CALLBACK with (:ok nil) or (:error MESSAGE)."
    ((functionp lispm-writingwell-request-function) "custom")
    ((lispm-writingwell-core-loaded-p)
     (format "writingwell-core %s" lispm-writingwell-core-version))
-   ((and (processp lispm-writingwell-core--download-process)
-         (process-live-p lispm-writingwell-core--download-process))
+   ((lispm-writingwell-core-loading-p)
     "writingwell-core (downloading...)")
    (t
     (format "writingwell-core %s" lispm-writingwell-core-version))))

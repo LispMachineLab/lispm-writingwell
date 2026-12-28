@@ -309,5 +309,136 @@
         (kill-buffer (lispm-writingwell-session-editor-buffer session)))
       (ignore-errors (delete-file tmp-ignore)))))
 
+;;; lispm-prebuilt integration for writingwell-core
+
+(ert-deftest lispm-writingwell-core-prebuilt-registration ()
+  (let ((version (lispm-prebuilt-source-version 'lispm-writingwell-core)))
+    (should (stringp version))
+    (should (string-match-p "\\`[0-9a-f]\\{16\\}\\'" version))
+    (dolist (entry lispm-writingwell-core-pinned-sha256)
+      (should (equal (cdr entry)
+                     (lispm-prebuilt-pinned-sha256 'lispm-writingwell-core (car entry)))))
+    (should (equal "writingwell-aarch64-apple-darwin.tar.gz"
+                   (lispm-prebuilt-asset 'lispm-writingwell-core "aarch64-apple-darwin")))
+    (should (equal "writingwell-x86_64-unknown-linux-gnu.tar.gz"
+                   (lispm-prebuilt-asset 'lispm-writingwell-core "x86_64-unknown-linux-gnu")))
+    (should (equal "aarch64-apple-darwin"
+                   (lispm-prebuilt-target 'lispm-writingwell-core "arm64-apple-darwin25.0.0")))
+    (should (equal "x86_64-unknown-linux-gnu"
+                   (lispm-prebuilt-target 'lispm-writingwell-core "x86_64-pc-linux-gnu")))
+    (should-not (lispm-prebuilt-target 'lispm-writingwell-core "aarch64-unknown-openbsd"))
+    (when-let* ((target (lispm-writingwell-core--target)))
+      (let* ((lispm-writingwell-core-cache-directory "/tmp/ww-cache-test")
+             (cached (lispm-writingwell-core--cached-module-path)))
+        (should (equal cached
+                       (expand-file-name
+                        (format "%s/writingwell-%s/emacs/libwritingwell_native%s"
+                                version target (lispm-prebuilt-suffix target))
+                        lispm-writingwell-core-cache-directory)))))))
+
+(ert-deftest lispm-writingwell-core-prebuilt-download-verify-and-cache ()
+  (let ((target (lispm-writingwell-core--target)))
+    (skip-unless (and target (executable-find "curl") (executable-find "tar")))
+    (let* ((root (file-name-as-directory (make-temp-file "ww-prebuilt-test-" t)))
+           (staging (expand-file-name "staging" root))
+           (rel-dir (expand-file-name (format "releases/%s" lispm-writingwell-core-version) root))
+           (archive (expand-file-name (format "writingwell-%s.tar.gz" target) rel-dir))
+           (mod-rel (format "writingwell-%s/emacs/libwritingwell_native%s"
+                            target (lispm-prebuilt-suffix target)))
+           (mod-src (expand-file-name mod-rel staging))
+           (sums-file (expand-file-name "sums.eld" root))
+           (cache-dir (expand-file-name "cache" root))
+           (version (lispm-prebuilt-source-version 'lispm-writingwell-core)))
+      (unwind-protect
+          (progn
+            (make-directory (file-name-directory mod-src) t)
+            (make-directory rel-dir t)
+            (with-temp-file mod-src (insert "fake-module-bytes"))
+            (set-file-modes mod-src #o755)
+            (should (eql 0 (call-process "tar" nil nil nil "-czf" archive
+                                         "-C" staging (format "writingwell-%s" target))))
+            (let ((sha (lispm-prebuilt-sha256 archive)))
+              (with-temp-file sums-file
+                (insert (format "%S\n" `(:version ,version :modules ((,target . ,sha)))))))
+            (let* ((lispm-writingwell-core-release-url (concat "file://" root "releases"))
+                   (lispm-writingwell-core-cache-directory cache-dir)
+                   (lispm-writingwell-core-sums-file sums-file)
+                   (lispm-writingwell-core-module-path nil)
+                   (lispm-writingwell-request-function nil)
+                   (lispm-prebuilt--waiting (make-hash-table :test #'eq))
+                   (fetched-urls nil)
+                   (loaded-path nil)
+                   (res1 'pending)
+                   (res2 'pending)
+                   (orig-fetch lispm-prebuilt-fetch-function)
+                   (lispm-prebuilt-fetch-function
+                    (lambda (url file callback &rest keys)
+                      (push url fetched-urls)
+                      (apply orig-fetch url file callback keys))))
+              (cl-letf (((symbol-function 'lispm-writingwell-core-loaded-p)
+                         (lambda () (and loaded-path t)))
+                        ((symbol-function 'module-load)
+                         (lambda (path) (setq loaded-path path))))
+                (lispm-writingwell-core-ensure
+                 (lambda (status msg) (setq res1 (list status msg))))
+                (should (lispm-writingwell-core-loading-p))
+                (should (equal "writingwell-core (downloading...)"
+                               (lispm-writingwell-ai-provider-label)))
+                (lispm-writingwell-core-ensure
+                 (lambda (status msg) (setq res2 (list status msg))))
+                (with-timeout (15 (error "writingwell-core ensure timed out"))
+                  (while (or (eq res1 'pending) (eq res2 'pending))
+                    (accept-process-output nil 0.02)))
+                (should (equal res1 '(:ok nil)))
+                (should (equal res2 '(:ok nil)))
+                (should (= 1 (length fetched-urls)))
+                (should (equal loaded-path (lispm-writingwell-core--cached-module-path)))
+                (should (file-readable-p loaded-path))
+                (should (lispm-prebuilt-file 'lispm-writingwell-core))
+                (should-not (lispm-writingwell-core-loading-p)))))
+        (delete-directory root t)))))
+
+(ert-deftest lispm-writingwell-core-prebuilt-rejects-bad-sha256 ()
+  (let ((target (lispm-writingwell-core--target)))
+    (skip-unless (and target (executable-find "curl") (executable-find "tar")))
+    (let* ((root (file-name-as-directory (make-temp-file "ww-prebuilt-bad-" t)))
+           (staging (expand-file-name "staging" root))
+           (rel-dir (expand-file-name (format "releases/%s" lispm-writingwell-core-version) root))
+           (archive (expand-file-name (format "writingwell-%s.tar.gz" target) rel-dir))
+           (mod-src (expand-file-name
+                     (format "writingwell-%s/emacs/libwritingwell_native%s"
+                             target (lispm-prebuilt-suffix target))
+                     staging))
+           (sums-file (expand-file-name "sums.eld" root))
+           (cache-dir (expand-file-name "cache" root))
+           (version (lispm-prebuilt-source-version 'lispm-writingwell-core)))
+      (unwind-protect
+          (progn
+            (make-directory (file-name-directory mod-src) t)
+            (make-directory rel-dir t)
+            (with-temp-file mod-src (insert "tampered-module-bytes"))
+            (set-file-modes mod-src #o755)
+            (should (eql 0 (call-process "tar" nil nil nil "-czf" archive
+                                         "-C" staging (format "writingwell-%s" target))))
+            (with-temp-file sums-file
+              (insert (format "%S\n" `(:version ,version
+                                       :modules ((,target . ,(make-string 64 ?0)))))))
+            (let* ((lispm-writingwell-core-release-url (concat "file://" root "releases"))
+                   (lispm-writingwell-core-cache-directory cache-dir)
+                   (lispm-writingwell-core-sums-file sums-file)
+                   (lispm-writingwell-core-module-path nil)
+                   (lispm-prebuilt--waiting (make-hash-table :test #'eq))
+                   (res 'pending))
+              (cl-letf (((symbol-function 'lispm-writingwell-core-loaded-p) (lambda () nil)))
+                (lispm-writingwell-core-ensure
+                 (lambda (status msg) (setq res (list status msg))))
+                (with-timeout (15 (error "writingwell-core bad sha256 timed out"))
+                  (while (eq res 'pending)
+                    (accept-process-output nil 0.02)))
+                (should (eq :error (car res)))
+                (should (string-match-p "SHA-256 differs" (cadr res)))
+                (should-not (lispm-prebuilt-file 'lispm-writingwell-core)))))
+        (delete-directory root t)))))
+
 (provide 'lispm-writingwell-test)
 ;;; lispm-writingwell-test.el ends here

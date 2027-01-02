@@ -1,5 +1,8 @@
 #+TITLE: lispm-writingwell
 #+DESCRIPTION: Real-time AI writing studio for Org, Markdown, and LaTeX in Emacs
+#+startup: content
+
+#+HTML: <p align="center"><a href="https://lispm.ai">Website</a> · <a href="https://github.com/LispMachineLab/lispm">LispM</a> · <a href="https://github.com/LispMachineLab/lispm-ui">LispM UI</a> · <a href="https://github.com/LispMachineLab/lispm-store">App Store</a></p>
 
 * Overview
 
@@ -31,7 +34,7 @@
   - *Red highlight*: Lexical / word errors. Click to show suggested corrections and definitions in the top-left pane with one-click replace buttons.
   - *Yellow highlight*: Syntax / grammar errors. Click to show grammar notes and suggested rewrites.
   - *Unmarked words*: Click any normal word to fetch and display context-aware synonyms.
-- *Zero-LLM native engine*: Powered by [[https://github.com/RyanKung/writingwell-core][writingwell-core]] (pure Rust Emacs Dynamic Module with =harper-core= spell/grammar checking, WordNet synonyms, and Prolog logic-gap analysis). Downloads and SHA-256 verifies the pinned prebuilt archive automatically on first use—no API keys, no LLM, no token costs.
+- *Zero-LLM native engine*: Powered by [[https://github.com/RyanKung/writingwell-core][writingwell-core]] (pure Rust Emacs Dynamic Module with =harper-core= spell/grammar checking, WordNet synonyms, and Prolog logic-gap analysis). Downloads and SHA-256 verifies the pinned prebuilt archive automatically on first use, with no API keys, no LLM, and no token costs.
 - *Built on =lispm-sdk=*: Uses =lispm-ui-split=, =lispm-ui-annotate=, =lispm-ui-view-mode=, =lispm-ui-badge=, =lispm-ui-banner=, and =lispm-ui-insert-button=. Works in plain =emacs -Q= without Desktop or Agent.
 
 * Usage
